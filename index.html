@@ -1,0 +1,122 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>De incógnito · El impostor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#19192c;background:#f8f5ee radial-gradient(#25203717 1px,transparent 1px) 0 0/18px 18px;font:17px system-ui;text-align:center}main{max-width:490px;margin:auto;padding:24px 20px 60px}header,li,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin-bottom:32px}b,small{font:bold 13px monospace;letter-spacing:1.5px;text-transform:uppercase}h1,h2{letter-spacing:-.06em;line-height:1;margin:12px 0}h1{font:1000 clamp(44px,12vw,66px)/1 system-ui;letter-spacing:-.075em}h2{font-size:34px}p{line-height:1.45;margin:15px auto 24px}button,input,select,textarea,section{font:inherit;color:inherit;border:2px solid;border-radius:16px;background:#fff;width:100%;padding:15px;margin:7px 0}button,section{box-shadow:0 4px #19192c}button{font-weight:750;cursor:pointer;background:#c7fa63}button:active{transform:translateY(3px);box-shadow:none}button:disabled{opacity:.55;cursor:default}.alt{background:#c4b5ff}.white{background:white}.link{width:auto;background:none;border:none;box-shadow:none;font-size:15px;padding:6px;text-decoration:underline}svg{width:78%;max-width:305px}section{padding:24px 16px;margin-bottom:20px}li{border-bottom:1px dashed #aaa;padding:9px 0}li:last-child{border:none}textarea{height:180px}#error{color:#9c2424;font-weight:bold}main,dialog{overflow-wrap:anywhere}dialog{width:min(90%,410px);border:3px solid;border-radius:24px;background:#c4b5ff;padding:28px}dialog::backdrop{background:#151329eF}input{text-align:center}#code{text-transform:uppercase;letter-spacing:3px}
+.impostor{color:#950018}
+</style>
+<main><header><b>◉ ◉ &nbsp; De incógnito</b><button class="link" onclick="rules.showModal()">Cómo jugar</button></header><div id="app"></div><p id="error" role="alert"></p></main>
+<dialog id="rules"><h2>¿Quién se esconde?</h2><p>Jueguen de 3 a 20 personas. Todos reciben la misma palabra salvo el impostor, que solo conoce la categoría.</p><p>Por turnos, den una pista sin decir la palabra. El impostor intenta pasar desapercibido. Después, debatan y voten.</p><p>Si el impostor recibe más votos que cualquier otra persona, gana el grupo. Si hay empate o acusan a alguien más, gana el impostor.</p><button onclick="rules.close()">Entendido</button></dialog>
+<dialog id="card"></dialog>
+<script>
+const $=id=>document.getElementById(id), app=$('app'), card=$('card')
+const escapeText=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const btn=(label,action,style='')=>`<button class="${style}" onclick="${action}">${label}</button>`
+const back=()=>btn('Volver','home()','link')
+const tunnel=location.hostname==='127.0.0.1' && location.hash.match(/^#crear=([a-z0-9-]+\.trycloudflare\.com)$/)
+if(tunnel)sessionStorage.tunnel='https://'+tunnel[1]
+const invite=new URLSearchParams(location.search).get('sala')
+let s=JSON.parse(sessionStorage.game||'null'), busy=false, category=''
+if(invite && s?.code!==invite)s=null
+function home(){
+app.innerHTML=`<svg viewBox="0 0 320 185" aria-hidden="true">
+<ellipse cx="160" cy="162" rx="121" ry="10" fill="#19192c"/>
+<g stroke="#19192c" stroke-width="4" stroke-linejoin="round">
+<path fill="#c4b5ff" d="M62 160Q56 17 161 17Q263 17 258 160Z"/>
+<path fill="#19192c" d="M79 80Q80 59 105 65Q160 76 213 65Q249 59 238 99Q227 138 185 114Q160 98 135 114Q80 142 79 80"/>
+<g fill="white"><ellipse cx="122" cy="90" rx="20" ry="15"/><ellipse cx="198" cy="90" rx="20" ry="15"/></g>
+<g fill="#19192c"><circle cx="130" cy="90" r="6"/><circle cx="206" cy="90" r="6"/></g>
+<path fill="#c7fa63" d="M46 19L52 42L72 48L52 54L46 76L40 54L20 48L40 42Z M277 80L282 96L298 101L282 106L277 122L272 106L256 101L272 96Z"/>
+<path d="M149 132Q161 139 175 129" fill="none" stroke-linecap="round"/></g></svg>
+<h1>El impostor</h1><p>Una palabra secreta. Una persona que finge conocerla. ¿La descubres?</p>
+${btn('Jugar en esta computadora',"showEntryForm('local')")}
+<p>Pasen uno por uno a ver su rol. Solo necesitan esta pantalla.</p>
+<details open><summary>Jugar desde varios celulares</summary>
+${btn('Crear sala',"showEntryForm('create')")}${btn('Unirme con código',"showEntryForm('join')",'white')}
+</details><p><small>3 – 20 jugadores</small></p>`
+}
+function showEntryForm(mode){
+let local=mode==='local',join=mode==='join'
+app.innerHTML=`<h2>${local?'¿Quiénes juegan?':join?'Unirme a la sala':'Crear sala'}</h2>
+<p>${local?'Escribe de 3 a 20 nombres, separados por comas o saltos de línea.':join?'Escribe tu nombre para entrar a la sala.':'Crea la sala y comparte la liga con tu grupo.'}</p>
+${local?'<textarea id="names" placeholder="Ana&#10;Luis&#10;Fer"></textarea>':'<input id="names" maxlength="24" placeholder="Tu nombre">'}
+${join?'<input id="code" maxlength="5" placeholder="Código de sala">':''}
+${btn(local?'Continuar':join?'Entrar':'Crear sala',`enter('${mode}')`)}${back()}`
+if(join){$('code').value=invite||'';if(invite)$('code').readOnly=true}
+}
+function enter(mode){
+request(mode==='join'?'join':'create',{names:$('names').value.split(mode==='local'?/[,\n]/:'\n').map(x=>x.trim()).filter(Boolean),local:mode==='local',code:$('code')?.value.trim().toUpperCase()})
+}
+async function request(action,extra={}){
+if(busy)return
+busy=true
+try{
+let {token,code,phase,round,turn}=s||{}
+let data=await (await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,code,phase,round,turn,category,...extra})})).json()
+if(data.error){
+if(data.error==='Sesión vencida.')leave()
+$('error').textContent=data.error
+return
+}
+$('error').textContent=''
+if(JSON.stringify(data)!==JSON.stringify(s)){
+if(s?.phase!==data.phase||s?.round!==data.round)hide()
+s=data
+sessionStorage.game=JSON.stringify({token:s.token,code:s.code})
+history.replaceState(null,'','/')
+render()
+}
+}catch(e){$('error').textContent='Sin conexión. Revisa que el juego siga abierto en la Mac y vuelve a intentar.'}
+finally{busy=false}
+}
+function leave(){hide();s=null;delete sessionStorage.game;home()}
+function hide(){card.close();card.innerHTML=''}
+document.onvisibilitychange=()=>{if(document.hidden)hide()}
+window.addEventListener('blur',hide)
+window.addEventListener('pagehide',hide)
+card.oncancel=hide
+function reveal(){
+card.innerHTML=`<small>${s.category}</small><h2 class="${s.secret?'':'impostor'}">${s.secret||'Eres el impostor'}</h2><p>${s.secret?'Eres del grupo. Esta es tu palabra secreta.':'Escucha las pistas y disimula.'}</p>${btn(s.local?(s.turn+1===s.names.length?'Ocultar y empezar las pistas':'Ocultar y pasar al siguiente'):'Ocultar',s.local?"hide();request('next')":"hide()")}`
+card.showModal()
+card.querySelector('button').disabled=true
+setTimeout(()=>{if(card.open)card.querySelector('button').disabled=false},400)
+}
+function roomLink(){
+const url=new URL(location.protocol==='https:'?location.origin:sessionStorage.tunnel||s.url)
+url.searchParams.set('sala',s.code)
+return url.href
+}
+async function copyRoom(button){
+try{
+await navigator.clipboard.writeText(roomLink())
+button.textContent='¡Liga copiada!'
+}catch{
+$('roomLink').select()
+button.textContent=document.execCommand('copy')?'¡Liga copiada!':'Copia el texto seleccionado'
+}
+}
+function render(){
+let {names,phase,local,me,round,count}=s, host=me===0, players=names.map(escapeText)
+let start=host?`<select aria-label="Categoría" onchange="category=this.value"><option value="">Categoría al azar</option>${s.categories.map(c=>`<option ${category===c?'selected':''}>${c}</option>`).join('')}</select>`+(names.length>=3?btn(round?'Otra ronda':'Repartir roles',"request('start')"):'<p>Esperando al menos 3 jugadores…</p>'):'<p>Esperando a que inicie la ronda…</p>'
+let html=`<small>${local?'Una pantalla':'Sala '+s.code} · ${phase==='lobby'?names.length+' jugadores':'Ronda '+round}</small>`
+if(phase==='lobby'){
+if(!local)html+=`<h1>${s.code}</h1><p>Comparte este enlace con tu grupo</p><input id="roomLink" readonly onclick="this.select()" value="${roomLink()}">${btn('Copiar liga','copyRoom(this)','alt')}${roomLink().startsWith('http:')?'<p>Esta liga funciona en la misma red Wi-Fi.</p>':''}`
+html+='<section>'+players.map((p,i)=>`<li>${p} ${local?'':i===me?'(tú)':host?btn('Quitar','removePlayer('+i+')','link'):''}</li>`).join('')+'</section>'+start
+}else if(phase==='cards'){
+html+=`<p>Turno ${s.turn+1} de ${names.length} · Que pase</p><section class="alt"><h2>${players[s.turn]}</h2><p>Los demás, miren hacia otro lado.</p>${btn('Ver mi rol','reveal()')}</section>`
+}else if(phase==='talk'){
+if(local)html+='<p>Ya pueden mirar todos.</p>'
+html+=`<h2>${s.category}</h2><p>Empieza <strong>${players[s.first]}</strong>. Den una pista por turno y luego voten.</p>`
+if(!local)html+=btn('Ver mi rol','reveal()','alt')+`<p>${count} de ${names.length} votos</p>`+(s.voted?'Voto registrado':players.map((p,i)=>i===me?'':btn(p,'vote('+i+')','white')).join(''))
+if(host)html+=local?btn('Ya votamos en voz alta · Revelar',"request('end')"):btn('Terminar antes de tiempo',"if(confirm('¿Revelar sin terminar la votación?'))request('end')",'link')
+}else{
+let high=Math.max(...s.scores)
+let win=s.scores[s.spy]===high&&s.scores.filter(x=>x===high).length===1
+html+=`<section class="alt"><p>${count===names.length?(win?'¡Ganó el grupo!':'¡Ganó el impostor!'):'El impostor era'}</p><h2 class="impostor">${players[s.spy]}</h2><p>La palabra era <strong>${s.word}</strong></p>${count?players.map((p,i)=>`<li>${p}<strong>${s.scores[i]}</strong></li>`).join(''):''}</section>`+start+(host&&!local?btn('Abrir sala a más jugadores',"request('reset')",'white'):'')
+}
+app.innerHTML=html+btn('Salir',"if(confirm('¿Salir y perder tu acceso a esta partida?'))leave()",'link')
+}
+function removePlayer(i){request('remove',{target:i,name:s.names[i]})}
+function vote(i){if(confirm('¿Votar por '+s.names[i]+'?'))request('vote',{target:i})}
+if(s)request('state');else if(invite)showEntryForm('join');else if(tunnel||location.hash==='#crear')showEntryForm('create');else if(location.hash==='#jugar')showEntryForm('local');else home()
+setInterval(()=>{if(s&&!s.local&&!document.hidden)request('state')},2000)
+</script></html>
