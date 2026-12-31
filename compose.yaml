@@ -1,0 +1,10 @@
+services:
+  juego:
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+  nube:
+    image: cloudflare/cloudflared:latest
+    profiles: [internet]
+    depends_on: [juego]
+    command: tunnel --no-autoupdate --url http://juego:8765
